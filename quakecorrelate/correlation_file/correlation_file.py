@@ -5,12 +5,13 @@ from pathlib import Path
 from shutil import copyfileobj, rmtree
 from typing import Dict, List, Literal, Tuple, TypedDict
 
-from numpy import ndarray, nan, dtype, empty, isnan
 import zarr
+from numpy import dtype, empty, isnan, nan, ndarray
 
 from ..util import get_chunks_to_process
 from .classes import CorrelationFileMetadata, StationGroup
 from .dtcc import _write_dtcc_parallel, _write_single_event_pair_to_dtcc
+from .util import calculate_distances
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,9 @@ class CorrelationFile:
         """Metadata object containing metadata for the cross correlation, including e.g. station IDs, channel IDs, the event catalog, and optional Event ID to indexed ID for dt.cc export."""
 
         self.stations: List[str] = [
-            station_name for station_name, _ in self.root.members()
+            group_name
+            for group_name, _ in self.root.members()
+            if group_name != ".composite"
         ]
         """List of stations IDs listed and available in this group. Does not include unprocessed station IDs."""
 
@@ -86,6 +89,42 @@ class CorrelationFile:
     def __iter__(self):
         for station in self.root:
             yield StationGroup(self.root[station])
+
+    ### COMPOSITES
+
+    def distances(self, force_calculation=False):
+        if not ".composite" in self.root:
+            composite_group = self.root.create_group(".composite")
+        else:
+            composite_group = self.root[".composite"]
+
+        if not "distances" in composite_group:
+            event_indices = [int(index) for index in self.metadata.events.keys()]
+
+            max_event_index = event_indices[-1]
+
+            distance_array = composite_group.create_array(
+                f"distances",
+                # data=lag_matrix.astype(np.dtype("float32")),
+                shape=(max_event_index + 1, max_event_index + 1),
+                dtype="float32",
+                chunks=(self.chunksize, self.chunksize),
+                shards=(self.shardsize, self.shardsize),
+                fill_value=nan,
+            )
+
+            distances = calculate_distances(self.metadata)
+
+            distance_array[:] = distances
+        else:
+            distance_array = composite_group["distances"]
+
+            if force_calculation:
+                distances = calculate_distances(self.metadata)
+
+                distance_array[:] = distances
+
+        return distance_array
 
     ### WRITE
 
