@@ -156,7 +156,7 @@ def extract_traces(
     for index, event_id in enumerate(event_ids):
         tr = trace_dict[event_id]
 
-        trace_data[index, : tr.stats.npts + 1] = tr.data
+        trace_data[index, : tr.stats.npts] = tr.data
 
     ### pad signal
     logger.info("        padding signal to next power of two...")
