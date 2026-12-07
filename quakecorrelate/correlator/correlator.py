@@ -179,7 +179,6 @@ class Correlator:
                 stream_dict=stream_dict,
                 primary_event_slice=primary_event_slice,
                 secondary_event_slice=secondary_event_slice,
-                # length=length,
                 prepick=prepick,
                 postpick=postpick,
                 length=length,

@@ -78,8 +78,7 @@ def extract_traces(
         )
 
     # look if sampling rates match, otherwise resample (just easy to implement)
-    logger.info("        Checking trace consistency...")
-
+    
     # check sampling rates, if inhomogeneous resample to most common
     sampling_rates = [trace.stats.sampling_rate for trace in trace_dict.values()]
 
@@ -133,9 +132,7 @@ def extract_traces(
     logger.info("        Demeaning traces...")
     
     for tr in trace_dict.values():
-        tr.detrend(type="demean")
-
-    logger.info("        Checking sliced trace consistency...")
+        tr = tr.detrend(type="demean")
 
     # check number of sample
     nptss = [trace.stats.npts for trace in trace_dict.values()]
