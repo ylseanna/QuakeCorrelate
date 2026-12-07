@@ -129,6 +129,11 @@ def extract_traces(
             trace_dict[event_id] = tr.slice(
                 pick_time - (prepick + padding), pick_time + (length - prepick)
             )
+            
+    logger.info("        Demeaning traces...")
+    
+    for tr in trace_dict.values():
+        tr.detrend(type="demean")
 
     logger.info("        Checking sliced trace consistency...")
 
