@@ -11,7 +11,7 @@ from numpy import dtype, empty, isnan, nan, ndarray
 from ..util import get_chunks_to_process
 from .classes import CorrelationFileMetadata, StationGroup
 from .dtcc import _write_dtcc_parallel, _write_single_event_pair_to_dtcc
-from .util import calculate_distances
+from .util import calculate_distances, find_cross_channel_maximum_cross_correlation_value
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +125,40 @@ class CorrelationFile:
                 distance_array[:] = distances
 
         return distance_array
+
+    def corrmax(self, force_calculation=False):
+        if not ".composite" in self.root:
+            composite_group = self.root.create_group(".composite")
+        else:
+            composite_group = self.root[".composite"]
+
+        if not "corrmax" in composite_group:
+            event_indices = [int(index) for index in self.metadata.events.keys()]
+
+            max_event_index = event_indices[-1]
+
+            correlation_maximum_array = composite_group.create_array(
+                f"corrmax",
+                # data=lag_matrix.astype(np.dtype("float32")),
+                shape=(max_event_index + 1, max_event_index + 1),
+                dtype="float32",
+                chunks=(self.chunksize, self.chunksize),
+                shards=(self.shardsize, self.shardsize),
+                fill_value=nan,
+            )
+
+            correlation_maximum = find_cross_channel_maximum_cross_correlation_value(self, correlation_maximum_array)
+
+            # correlation_maximum_array[:] = correlation_maximum
+        else:
+            correlation_maximum_array = composite_group["corrmax"]
+
+            if force_calculation:
+                correlation_maximum = find_cross_channel_maximum_cross_correlation_value(self, correlation_maximum_array)
+
+                # correlation_maximum_array[:] = correlation_maximum
+
+        return correlation_maximum_array
 
     ### WRITE
 
@@ -532,6 +566,70 @@ class CorrelationFile:
                 )
 
         return lag_values_dict
+    
+    def _get_single_event_pair_corr_values(
+        self,
+        event_index_a: int,
+        event_index_b: int,
+        stations: Literal["all"] | List[str] = "all",
+        channels: Literal["all", "all_horiz", "all_vert"] | List[str] = "all",
+        horizontal_channels_postfix: Tuple[str] = ("E", "N", "1", "2"),
+        vertical_channels_postfix: Tuple[str] = ("Z", "3"),
+    ) -> Dict[str, Dict[str, float]]:
+        corr_values_dict = {}
+
+        # dynamically get all available station names, or not
+        if stations == "all":
+            station_names = self.stations
+        else:
+            station_names = stations
+
+        for station_name in station_names:
+            if station_name in self.stations:
+                corr_values_dict[station_name] = {}
+
+                # dynamically get all available channel names, or not
+                if (
+                    channels == "all"
+                    or channels == "all_horiz"
+                    or channels == "all_vert"
+                ):
+                    channel_names = []
+                    for channel_name in self[station_name].channels:
+                        if channels == "all_horiz" and not channel_name.endswith(
+                            tuple(horizontal_channels_postfix)
+                        ):
+                            continue  # skip iteration if not horizontal channel code
+                        elif channels == "all_vert" and not channel_name.endswith(
+                            tuple(vertical_channels_postfix)
+                        ):
+                            continue  # skip iteration if not vertical channel code
+
+                        channel_names.append(channel_name)
+                else:
+                    channel_names = channels
+
+                for channel_name in channel_names:
+                    if channel_name in self[station_name].channels:
+                        corr_value = self[station_name][channel_name].corr_values[
+                            event_index_a, event_index_b
+                        ]
+
+                        if not isnan(corr_value):
+                            corr_values_dict[station_name][channel_name] = corr_value
+                    else:
+                        logger.warning(
+                            "channel %s is not available for station %s in this correlation file",
+                            channel_name,
+                            station_name,
+                        )
+            else:
+                logger.warning(
+                    "stations %s is not available in this correlation file",
+                    station_name,
+                )
+
+        return corr_values_dict
 
     ### export
 

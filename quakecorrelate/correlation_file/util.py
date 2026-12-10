@@ -4,6 +4,10 @@ import numpy as np
 from matplotlib.pyplot import figure
 from .classes import CorrelationFileMetadata
 from ..util import get_chunks_to_process
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 def calculate_distances(metadata: CorrelationFileMetadata):
     transformer = Transformer.from_crs("EPSG:4979", "EPSG:4978")
@@ -22,13 +26,15 @@ def calculate_distances(metadata: CorrelationFileMetadata):
             event["origin"]["lat"], event["origin"]["lon"], -event["origin"]["depth"]
         )
 
-        geocentric_catalog[event_index] = {"X": coords[0], "Y": coords[1], "Z": coords[2]}
+        geocentric_catalog[event_index] = {
+            "X": coords[0],
+            "Y": coords[1],
+            "Z": coords[2],
+        }
 
     # calculate distances
 
-    distance_matrix = np.empty(
-        (len(metadata.events), len(metadata.events))
-    )
+    distance_matrix = np.empty((len(metadata.events), len(metadata.events)))
 
     distance_matrix[:] = np.nan
 
@@ -55,7 +61,12 @@ def calculate_distances(metadata: CorrelationFileMetadata):
 
     return distance_matrix
 
-def find_cross_channel_maximum(correlation_file, chunksize):
+
+def find_cross_channel_maximum_cross_correlation_value(
+    correlation_file, maximum_matrix
+):
+    logger.info(f"Calculating maximum matrix...")
+
     # retrieve metadata from file
     event_indices = [int(index) for index in correlation_file.metadata.events.keys()]
 
@@ -64,82 +75,37 @@ def find_cross_channel_maximum(correlation_file, chunksize):
 
     max_event_index = event_indices[-1]
 
-    chunks_to_process = get_chunks_to_process(
-        max_event_index, correlation_file.chunksize
-    )
-    
+    chunks_to_process = get_chunks_to_process(max_event_index, 2000)
+
     # find maxima
 
-    maximum_matrix = np.empty(
-        (len(correlation_file.metadata.events), len(correlation_file.metadata.events))
-    )
+    # maximum_matrix = np.empty(
+    #     (len(correlation_file.metadata.events), len(correlation_file.metadata.events))
+    # )
 
-    maximum_matrix[:] = np.nan
-    
+    # maximum_matrix[:] = np.nan
+
     for primary_event_slice, secondary_event_slice in chunks_to_process:
+        logger.info(
+            f"--- Calculating maximum matrix for {primary_event_slice}, {secondary_event_slice}..."
+        )
+
         # get values in chunk
         corr_values_array, lag_values_array, station_channel_index = (
             correlation_file._get_chunked_event_pair_corr_and_lag_values(
                 primary_event_slice,
                 secondary_event_slice,
-                stations=stations,
-                channels=channels,
-                horizontal_channels_postfix=horizontal_channels_postfix,
-                vertical_channels_postfix=vertical_channels_postfix,
             )
         )
 
-    # for primary_event_index, primary_coords in geocentric_catalog.items():
-    #     primary_event_index = int(primary_event_index)
+        max_array = np.nanmax(corr_values_array, axis=2)
 
-    #     # print("PRIMARY", primary_event_index)
+        print(max_array.shape)
+        print(max_array)
 
-    #     for secondary_event_index in range(
-    #         primary_event_index
-    #     ):  # up to but excluding primary
-    #         secondary_coords = geocentric_catalog[str(secondary_event_index)]
-
-    #         dist = np.sqrt(
-    #             (primary_coords["X"] - secondary_coords["X"])
-    #             * (primary_coords["X"] - secondary_coords["X"])
-    #             + (primary_coords["Y"] - secondary_coords["Y"])
-    #             * (primary_coords["Y"] - secondary_coords["Y"])
-    #             + (primary_coords["Z"] - secondary_coords["Z"])
-    #             * (primary_coords["Z"] - secondary_coords["Z"])
-    #         )
-
-    #         distance_matrix[primary_event_index, secondary_event_index] = dist
+        maximum_matrix[
+            primary_event_slice[0] : primary_event_slice[1] + 1,
+            secondary_event_slice[0] : secondary_event_slice[1] + 1,
+        ] = max_array
 
     return maximum_matrix
-
-
-# composite_group = correlation_file.root.create_group(".composite")
-
-# composite_group.create_array(
-#     "distances",
-#     data=distance_matrix.astype(np.dtype("float32")),
-#     chunks=(correlation_file.chunksize, correlation_file.chunksize),
-#     shards=(correlation_file.shardsize, correlation_file.shardsize),
-#     fill_value=np.nan,
-# )
-
-# # plot
-# fig = figure(figsize=(15, 15), layout="constrained")
-
-# ax = fig.add_subplot()
-
-# ax.xaxis.tick_top()
-# ax.xaxis.set_label_position("top")
-
-
-# crmat = ax.imshow(distance_matrix, cmap="jet")
-
-# cbar = fig.colorbar(crmat, ax=ax, shrink=0.6)
-# cbar.ax.set_ylabel("distance (m)")
-
-# ax.set_title(f"Euclidian distances")
-
-# ax.set_xlabel("event number")
-# ax.set_ylabel("event number")
-
-# fig.savefig("distance_matrix.png")
