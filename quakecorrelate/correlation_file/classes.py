@@ -3,6 +3,7 @@ from typing import Dict, List
 
 import zarr
 from obspy import Catalog
+from obspy.core.event import Event as ObspyEvent
 from zarr import Array
 
 from ..util import ensure_unique_values
@@ -88,10 +89,13 @@ class CorrelationFileMetadata:
             self.id_mapping: Dict | None = None
 
     def write_catalog(self, catalog: Catalog):
-        """Writes an Obspy catalogue to the metadata of the correlation file.
+        """Writes an Obspy catalogue to the metadata of the correlation file as a serialized JSON.
 
-        Must include at least one Origin and the
-        relevant Picks for the streams that are correlated
+        Must include at least one Origin, Magnitude, and the relevant Picks for the streams that are correlated.
+
+        Will simplify any catalog to only use one (preferred) Origin and Magnitude and removes uncertainties, are they are not used in processing.
+
+        Written so an Obspy catalog can be reconstructed easily using built-in functions.
 
         Arguments:
             catalog: Obspy :code:`Catalog` object that is to be written to the metadata. Must include at least one :code:`Origin` and the :code:`Pick` objects for the streams to be correlated.
@@ -105,37 +109,45 @@ class CorrelationFileMetadata:
             event_dict = {}
 
             # add origin information
-            origin = event.preferred_origin() or event.origins[0] or None
+            if event.preferred_origin():
+                origin = event.preferred_origin()
+            elif event.magnitudes:
+                origin = event.origins[0]
+            else:
+                raise ValueError("No Origins present")
 
             if origin:
                 event_dict["origin"] = {
                     "time": origin.time.isoformat(),
-                    "lon": origin.longitude,
-                    "lat": origin.latitude,
+                    "longitude": origin.longitude,
+                    "latitude": origin.latitude,
                     "depth": origin.depth,
                 }
 
-                if event.preferred_magnitude().mag:
-                    magnitude = event.preferred_magnitude().mag
-                elif event.magnitudes:
-                    magnitude = event.magnitudes[0].mag
-                else:
-                    magnitude = None
+            if event.preferred_magnitude().mag:
+                magnitude = event.preferred_magnitude().mag
+            elif event.magnitudes:
+                magnitude = event.magnitudes[0].mag
+            else:
+                raise ValueError("No Magnitudes present")
 
-                if magnitude:
-                    event_dict["origin"]["mag"] = magnitude
+            if magnitude:
+                event_dict["magnitudes"]["mag"] = magnitude
 
             picks = []
 
-            for pick in event.picks:
-                picks.append(
-                    {
-                        "station_name": pick.waveform_id.station_code,
-                        "channel_name": pick.waveform_id.channel_code,
-                        "phase_hint": pick.phase_hint,
-                        "time": pick.time.isoformat(),
-                    }
-                )
+            if event.picks:
+                for pick in event.picks:
+                    picks.append(
+                        {
+                            "station_name": pick.waveform_id.station_code,
+                            "channel_name": pick.waveform_id.channel_code,
+                            "phase_hint": pick.phase_hint,
+                            "time": pick.time.isoformat(),
+                        }
+                    )
+            else:
+                raise ValueError("No Picks present")
 
             event_dict["picks"] = picks
 
@@ -261,3 +273,14 @@ class CorrelationFileMetadata:
 
         # link to attribute
         self.events = self.attrs["events"]
+
+
+class Event(ObspyEvent):
+    """Subclass of Obspy Event to include QuakeCorrelate properties.
+
+    Bases Obspy.Event, for docs refer to Obspy."""
+
+    def __init__(self, *args, event_index: int, **kwargs):
+        super().__init__(args, **kwargs)
+
+        self.event_index = event_index
