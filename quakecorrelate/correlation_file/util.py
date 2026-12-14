@@ -1,12 +1,20 @@
-from pyproj.transformer import Transformer
-import quakecorrelate as qc
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING, Tuple, Dict
+
 import numpy as np
 from matplotlib.pyplot import figure
-from .classes import CorrelationFileMetadata
+from pyproj.transformer import Transformer
+
+import quakecorrelate as qc
+
 from ..util import get_chunks_to_process
-import logging
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from .classes import CorrelationFileMetadata
 
 
 def calculate_distances(metadata: CorrelationFileMetadata):
@@ -109,3 +117,48 @@ def find_cross_channel_maximum_cross_correlation_value(
         ] = max_array
 
     return maximum_matrix
+
+
+class IDmapper:
+    """Small utility class for mapping the array indices to string values for Station, Channel and Event IDs.
+
+    Will usually have the index as the key for the primary dict, hence it can be indexed using ints, as it will convert to floats automatically
+    """
+
+    def __init__(self, mapping_dict: dict):
+        self.dict: Dict = mapping_dict
+        """The internal Dict with the key-value mappings, typically keyed with the 'integer' index, with values as the Station, Channel or Event IDs."""
+
+    def __repr__(self):
+        return f"ID mapper instance with {len(self.dict)} key-value pairs"
+
+    def __str__(self):
+        return f"{self.dict}"
+
+    def __iter__(self):
+        for station_name in self.dict.keys():
+            yield station_name
+
+    @property
+    def inverted(self) -> Dict:
+        """A safely inverted version of the internal Dict. Hence with value-key mapping, and hence typically maps the Station, Channel and Event IDs to the 'integer' indices."""
+        return {str(val): str(key) for key, val in self.dict.items()}
+
+    def get(self, key):
+        """Exposes the internal Dict's :code:`get()` method."""
+        return self[key]
+
+    def __getitem__(self, key):
+        return self.dict[str(key)]
+
+    def values(self):
+        """Exposes the internal Dict's :code:`values()` method."""
+        return self.dict.values()
+
+    def items(self):
+        """Exposes the internal Dict's :code:`items()` method."""
+        return self.dict.items()
+
+    def keys(self):
+        """Exposes the internal Dict's :code:`keys()` method."""
+        return self.dict.keys()

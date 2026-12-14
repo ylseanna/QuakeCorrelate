@@ -1,11 +1,20 @@
+import warnings
 from pathlib import Path
 from typing import Dict, List
 
 import zarr
-from obspy import Catalog
+from obspy import Catalog, UTCDateTime
 from obspy.core.event import Event as ObspyEvent
+from obspy.core.event import (
+    Magnitude,
+    Origin,
+    Pick,
+    ResourceIdentifier,
+    WaveformStreamID,
+)
 from zarr import Array
 
+from .util import IDmapper
 from ..util import ensure_unique_values
 
 
@@ -58,17 +67,14 @@ class CorrelationFileMetadata:
         self.attrs = zarr_file_attributes
 
         # get attributes
-        if "catalog" in self.attrs:
-            self.catalog: Dict | None = self.attrs["catalog"]
-            """Dictionary of event catalog entries, including picks, as stored in the metadata and used for processing and exporting, keyed by event ID"""
-        else:
-            self.catalog: Dict | None = None
+        if not "catalog" in self.attrs:
+            self.catalog = Catalog()
 
-        if "stations" in self.attrs:
-            self.stations: Dict | None = self.attrs["stations"]
-            """Dictionary of stations as stored in the metadata and used for processing and exporting, keyed by station index."""
-        else:
-            self.stations: Dict | None = None
+        if not "stations" in self.attrs:
+            #     self.stations: Dict | None = self.attrs["stations"]
+            #     """Dictionary of stations as stored in the metadata and used for processing and exporting, keyed by station index."""
+            # else:
+            self.stations = []
 
         if "channels" in self.attrs:
             self.channels: Dict | None = self.attrs["channels"]
@@ -88,8 +94,14 @@ class CorrelationFileMetadata:
         else:
             self.id_mapping: Dict | None = None
 
-    def write_catalog(self, catalog: Catalog):
-        """Writes an Obspy catalogue to the metadata of the correlation file as a serialized JSON.
+    def __getitem__(self, key):
+        return self.attrs[key]
+
+    ### Catalog
+    @property
+    def catalog(self) -> Catalog:
+        """An Obspy Catalog containing all metadata for the events to be correlated,
+        that is automatically translated to the metadata of the correlation file as a serialized JSON.
 
         Must include at least one Origin, Magnitude, and the relevant Picks for the streams that are correlated.
 
@@ -98,8 +110,68 @@ class CorrelationFileMetadata:
         Written so an Obspy catalog can be reconstructed easily using built-in functions.
 
         Arguments:
-            catalog: Obspy :code:`Catalog` object that is to be written to the metadata. Must include at least one :code:`Origin` and the :code:`Pick` objects for the streams to be correlated.
+            catalog: Obspy :code:`Catalog` object that is to be written to the metadata. Must include at least one :code:`Origin`, :code:`Magnitude` and the :code:`Pick` objects for the streams to be correlated.
         """
+
+        # get JSON catalog from .zarr file attributes
+        keyed_catalog_dict = self.attrs["catalog"]
+
+        # init empty Catalog
+        catalog = Catalog()
+
+        for event_dict in keyed_catalog_dict.values():
+            event = Event()
+
+            # EventID
+            event.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
+
+            # Add event_index if events present
+            if event_dict["resource_id"]["id"] in list(self.events.values()):
+                id_mapper = {val: key for key, val in self.events.items()}
+                event.event_index = id_mapper[event_dict["resource_id"]["id"]]
+
+            # Origin
+            origin = Origin()
+            origin.longitude = event_dict["origin"]["longitude"]
+            origin.latitude = event_dict["origin"]["latitude"]
+            origin.depth = event_dict["origin"]["depth"]
+            origin.time = UTCDateTime(event_dict["origin"]["time"])
+
+            event.origins.append(origin)
+
+            event.preferred_origin_id = origin.resource_id.id
+
+            # Magnitude
+            magnitude = Magnitude()
+            magnitude.mag = event_dict["mag"]
+
+            event.magnitudes.append(magnitude)
+
+            event.preferred_magnitude_id = magnitude.resource_id.id
+
+            catalog.append(event)
+
+            # Picks
+            for pick_dict in event_dict["picks"]:
+                pick = Pick()
+
+                pick.time = UTCDateTime(pick_dict["time"])
+
+                pick.phase_hint = pick_dict["phase_hint"]
+
+                pick.waveform_id = WaveformStreamID(
+                    station_code=pick_dict["station_name"],
+                    channel_code=pick_dict["channel_name"],
+                )
+
+                event.picks.append(pick)
+
+        return catalog
+
+    @catalog.setter
+    def catalog(self, value: Catalog):
+        """Updates the catalog object to the provided object"""
+        catalog = value
 
         keyed_catalog_dict = {}
 
@@ -107,6 +179,11 @@ class CorrelationFileMetadata:
             event_id = event.resource_id.id
 
             event_dict = {}
+
+            # add resource_id as separate field
+            event_dict["resource_id"] = {}
+
+            event_dict["resource_id"]["id"] = event_id
 
             # add origin information
             if event.preferred_origin():
@@ -132,7 +209,7 @@ class CorrelationFileMetadata:
                 raise ValueError("No Magnitudes present")
 
             if magnitude:
-                event_dict["magnitudes"]["mag"] = magnitude
+                event_dict["mag"] = magnitude
 
             picks = []
 
@@ -156,22 +233,39 @@ class CorrelationFileMetadata:
         self.attrs["catalog"] = keyed_catalog_dict
 
         # make attribute
-        self.catalog = self.attrs["catalog"]
+        self._catalog = self.attrs["catalog"]
 
-    def write_stations(self, stations: List[str]):
-        """Writes a list of station IDs to the metadata of the correlation file.
+    @catalog.deleter
+    def catalog(self):
+        """Empties the catalog and completely resets"""
+        self.catalog = Catalog()
+
+    ### Stations
+    @property
+    def stations(self) -> IDmapper:
+        """ID mapper for Station IDs.
 
         Must include at least all the station IDs that are to be correlated for.
 
+        Will merge any newly provided stations IDs and assign a new index.
+
+        To fully update the list :python:`del CorrelationFileMetadata.stations` has to be run first.
+
         Arguments:
-            stations: List of station IDs (e.g. :code:`STA`, :code:`STAT`) that are to be written to the metadata. Must include all the station IDs that are to be correlated for.
+            stations (List | IDmapper):  List of station IDs (e.g. :code:`STA`, :code:`STAT`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the station IDs that are to be correlated for.
         """
+        return IDmapper(self.attrs["stations"])
+
+    @stations.setter
+    def stations(self, stations: List[str] | IDmapper):
+        if isinstance(stations, IDmapper):
+            stations = list(IDmapper.keys())
 
         # ensure sorting
         stations.sort()
 
         # insert stations into attributes
-        if "stations" not in self.attrs:  # if not old values exist just insert
+        if not self.attrs["stations"]:  # if not old values exist just insert
             keyed_station_dict = ensure_unique_values(
                 {str(index): str(station) for index, station in enumerate(stations)}
             )
@@ -194,17 +288,31 @@ class CorrelationFileMetadata:
         # insert into attributes
         self.attrs["stations"] = keyed_station_dict
 
-        # make attribute
-        self.stations = self.attrs["stations"]
+    @stations.deleter
+    def stations(self):
+        self.attrs["stations"] = {}
 
-    def write_channels(self, channels: List[str]):
-        """Writes a list of channel IDs to the metadata of the correlation file.
+    ### Channels
+    @property
+    def channels(self) -> IDmapper:
+        """ID mapper for Channel IDs.
 
         Must include at least all the channel IDs that are to be correlated for.
 
+        Will merge any newly provided channel IDs and assign a new index.
+
+        To fully update the list :python:`del CorrelationFileMetadata.channel` has to be run first.
+
         Arguments:
-            stations: List of channel IDs (e.g. :code:`HHZ`, :code:`EHN`) that are to be written to the metadata. Must include all the channel IDs that are to be correlated for.
+            stations: List of channel IDs (e.g. :code:`HHZ`, :code:`EHN`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the channel IDs that are to be correlated for.
         """
+        return IDmapper(self.attrs["stations"])
+
+    @channels.setter
+    def channels(self, channels: List[str]):
+        if isinstance(channels, IDmapper):
+            channels = list(IDmapper.keys())
+
         # ensure sorting
         channels.sort()
 
@@ -232,18 +340,31 @@ class CorrelationFileMetadata:
         # insert into attributes
         self.attrs["channels"] = keyed_channel_dict
 
-        # link to attribute
-        self.channels = self.attrs["channels"]
+    @channels.deleter
+    def channels(self):
+        self.attrs["channels"] = {}
 
-    def write_events(self, events: List[str]):
-        """Writes a list of event IDs.
+    @property
+    def events(self) -> IDmapper:
+        """ID mapper for event IDs.
 
         Must include at least all the event IDs that are to be correlated for. These IDs must correspond to the various :code`Event.resource_id.id()` for the Catalog object embedded in the metadata.
         Will assigns internal integer indices to the events that correspond to the index in the, e.g., correlation and lag matrices.
 
+        Will merge any newly provided event IDs and assign a new index.
+
+        To fully update the list :python:`del CorrelationFileMetadata.event` has to be run first.
+
         Arguments:
-            events: List of events IDs (e.g. :code:`20170415_test_event`) that are to be written to the metadata. Must include all the event IDs that are to be correlated for.
+            events: List of events IDs (e.g. :code:`20170415_test_event`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the event IDs that are to be correlated for.
         """
+        return IDmapper(self.attrs["events"])
+
+    @events.setter
+    def events(self, events: List[str]):
+        if isinstance(events, IDmapper):
+            events = list(IDmapper.keys())
+
         # ensure sorting
         events.sort()
 
@@ -271,8 +392,9 @@ class CorrelationFileMetadata:
         # insert into attributes
         self.attrs["events"] = keyed_event_dict
 
-        # link to attribute
-        self.events = self.attrs["events"]
+    @events.deleter
+    def events(self):
+        self.attrs["events"] = {}
 
 
 class Event(ObspyEvent):
@@ -280,7 +402,11 @@ class Event(ObspyEvent):
 
     Bases Obspy.Event, for docs refer to Obspy."""
 
-    def __init__(self, *args, event_index: int, **kwargs):
+    def __init__(self, *args, event_index: int | None = None, **kwargs):
         super().__init__(args, **kwargs)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.defaults = self.defaults | {"event_index": None}
 
         self.event_index = event_index
