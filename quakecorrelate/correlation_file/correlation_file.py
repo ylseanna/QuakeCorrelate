@@ -11,7 +11,10 @@ from numpy import dtype, empty, isnan, nan, ndarray
 from ..util import get_chunks_to_process
 from .classes import CorrelationFileMetadata, StationGroup
 from .dtcc import _write_dtcc_parallel, _write_single_event_pair_to_dtcc
-from .util import calculate_distances, find_cross_channel_maximum_cross_correlation_value
+from .util import (
+    calculate_distances,
+    find_cross_channel_maximum_cross_correlation_value,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -147,14 +150,20 @@ class CorrelationFile:
                 fill_value=nan,
             )
 
-            correlation_maximum = find_cross_channel_maximum_cross_correlation_value(self, correlation_maximum_array)
+            correlation_maximum = find_cross_channel_maximum_cross_correlation_value(
+                self, correlation_maximum_array
+            )
 
             # correlation_maximum_array[:] = correlation_maximum
         else:
             correlation_maximum_array = composite_group["corrmax"]
 
             if force_calculation:
-                correlation_maximum = find_cross_channel_maximum_cross_correlation_value(self, correlation_maximum_array)
+                correlation_maximum = (
+                    find_cross_channel_maximum_cross_correlation_value(
+                        self, correlation_maximum_array
+                    )
+                )
 
                 # correlation_maximum_array[:] = correlation_maximum
 
@@ -566,7 +575,7 @@ class CorrelationFile:
                 )
 
         return lag_values_dict
-    
+
     def _get_single_event_pair_corr_values(
         self,
         event_index_a: int,
@@ -802,7 +811,7 @@ class CorrelationFile:
         # retrieve metadata from file
         events = self.metadata.events
 
-        catalog = self.metadata["catalog"]                   
+        catalog = self.metadata["catalog"]
 
         event_indices = [int(index) for index in events.keys()]
 

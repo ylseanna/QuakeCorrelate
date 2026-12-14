@@ -1,4 +1,5 @@
 import warnings
+from functools import cached_property
 from pathlib import Path
 from typing import Dict, List
 
@@ -14,8 +15,8 @@ from obspy.core.event import (
 )
 from zarr import Array
 
-from .util import IDmapper
 from ..util import ensure_unique_values
+from .util import IDmapper
 
 
 class ChannelGroup(zarr.Group):
@@ -460,22 +461,29 @@ class Event(ObspyEvent):
 class IndexedCatalog:
     """Obspy Catalog-like object that is a catalog of Events which is indexed by event ID.
 
-    This enables rapid indexing without having to loop through the entire catalogue list
+    This enables rapid indexing without having to loop through the entire catalogue list.
+
+    Will cache the processed catalog upon opening, but fastest is (if only a few events are accessed)
+    to use the indexing at letting the catalogue produce Events on-the-fly from the CorrelationFile metadata dictionaries.
     """
 
     def __init__(self, metadata_dict, event_id_mapper: IDmapper | None = None):
-        self.dict = {}
-
-        for event_id, event_dict in metadata_dict.items():
-            self.dict[event_id] = Event().from_metadata(event_dict)
+        self.dict = metadata_dict
 
         self.event_id_mapper = event_id_mapper
 
     def __getitem__(self, index):
         if isinstance(index, int) and self.event_id_mapper:
-            return self.dict[self.event_id_mapper[index]]
+            event = Event().from_metadata(self.dict[self.event_id_mapper[index]])
+
+            event.event_index = self.event_id_mapper.inverted[event.resource_id.id]
+
+            return event
         else:
-            return self.dict[index]
+            if self.event_id_mapper:
+                event.event_index = self.event_id_mapper.inverted[event.resource_id.id]
+
+            return Event().from_metadata(self.dict[index])
 
     def __iter__(self):
         for event in self.dict.values():
@@ -496,25 +504,52 @@ class IndexedCatalog:
         """
         out = str(len(self.dict)) + " Event(s) in IndexedCatalog:\n"
         if len(self.dict) <= 10 or print_all is True:
-            out += "\n".join([ev.short_str() for ev in self.dict.values()])
+            out += "\n".join(
+                [
+                    Event().from_metadata(ev_dict).short_str()
+                    for ev_dict in self.dict.values()
+                ]
+            )
         else:
-            out += "\n".join([ev.short_str() for ev in list(self.dict.values())[:2]])
+            out += "\n".join(
+                [
+                    Event().from_metadata(ev_dict).short_str()
+                    for ev_dict in list(self.dict.values())[:2]
+                ]
+            )
             out += "\n...\n"
-            out += "\n".join([ev.short_str() for ev in list(self.dict.values())[-2:]])
+            out += "\n".join(
+                [
+                    Event().from_metadata(ev_dict).short_str()
+                    for ev_dict in list(self.dict.values())[-2:]
+                ]
+            )
             out += (
                 "\nTo see all events call "
                 + "'print(IndexedCatalogObject.__str__(print_all=True))'"
             )
         return out
 
+    @cached_property
+    def events_dict(self) -> Dict:
+        events_dict = {}
+        for event_id, event_dict in self.dict.items():
+            event = Event().from_metadata(event_dict)
+
+            if self.event_id_mapper:
+                event.event_index = self.event_id_mapper.inverted[event.resource_id.id]
+
+            self.dict[event_id] = event
+        return events_dict
+
     def values(self):
         """Exposes the internal Dict's :code:`values()` method."""
-        return self.dict.values()
+        return self.events_dict.values()
 
     def items(self):
         """Exposes the internal Dict's :code:`items()` method."""
-        return self.dict.items()
+        return self.events_dict.items()
 
     def keys(self):
         """Exposes the internal Dict's :code:`keys()` method."""
-        return self.dict.keys()
+        return self.events_dict.keys()
