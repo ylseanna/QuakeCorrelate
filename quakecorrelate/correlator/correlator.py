@@ -104,8 +104,8 @@ class Correlator:
         ### metadata
 
         if catalog is not None:
-            logger.debug(f"Writing catalog metadata {catalog}")
-            self.correlation_file.metadata.write_catalog(catalog)
+            logger.debug(f"Writing catalog into metadata {catalog}")
+            self.correlation_file.metadata.catalog = catalog
 
         # input stations into .zarr file
         if stations is not None:
@@ -121,10 +121,10 @@ class Correlator:
                 logger.debug(
                     f"Writing stations to metadata for all stations present {stations}"
                 )
-                self.correlation_file.metadata.write_stations(stations)
+                self.correlation_file.metadata.stations = stations
             else:
                 logger.debug(f"Writing stations to metadata {stations}")
-                self.correlation_file.metadata.write_stations(stations)
+                self.correlation_file.metadata.stations = stations
 
         # input channels into .zarr file
         if channels is not None:
@@ -140,10 +140,10 @@ class Correlator:
                 logger.debug(
                     f"Writing channels to metadata for all channels present {channels}"
                 )
-                self.correlation_file.metadata.write_channels(channels)
+                self.correlation_file.metadata.channels = channels
             else:
                 logger.debug(f"Writing channels to metadata {channels}")
-                self.correlation_file.metadata.write_channels(channels)
+                self.correlation_file.metadata.channels = channels
 
         logger.info(
             f"--- Correlating all events for the selected correlation file and with streams provided ---"
@@ -154,7 +154,7 @@ class Correlator:
 
         # write streams
         logger.debug("Writing stream metadata")
-        self.correlation_file.metadata.write_events(list(stream_dict.keys()))
+        self.correlation_file.metadata.events = list(stream_dict.keys())
 
         # get event data
         events = self.correlation_file.metadata.events
@@ -164,9 +164,7 @@ class Correlator:
         # chunk (also for serial processing), according to shard size (writing blocksize, whereas chunks are for reading)
         max_event_index = all_event_indices[-1]
 
-        chunks_to_process = get_chunks_to_process(
-            max_event_index, self.shardsize
-        )
+        chunks_to_process = get_chunks_to_process(max_event_index, self.shardsize)
 
         logger.info(f"    # chunks to process: {len(chunks_to_process)}")
 
@@ -273,7 +271,7 @@ class Correlator:
                     A, primary_trace_dict = extract_traces(
                         stream_dict,
                         primary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,
@@ -366,7 +364,7 @@ class Correlator:
                     A, primary_trace_dict = extract_traces(
                         stream_dict,
                         primary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,
@@ -387,7 +385,7 @@ class Correlator:
                     B, secondary_trace_dict = extract_traces(
                         stream_dict,
                         secondary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,

@@ -126,3 +126,9 @@ html_theme_options = {
     },
     "codetextcolor": "red"
 }
+
+rst_prolog = """
+.. role:: python(code)
+    :language: python
+    :class: highlight
+"""
