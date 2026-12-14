@@ -140,10 +140,10 @@ class Correlator:
                 logger.debug(
                     f"Writing channels to metadata for all channels present {channels}"
                 )
-                self.correlation_file.metadata.write_channels(channels)
+                self.correlation_file.metadata.channels = channels
             else:
                 logger.debug(f"Writing channels to metadata {channels}")
-                self.correlation_file.metadata.write_channels(channels)
+                self.correlation_file.metadata.channels = channels
 
         logger.info(
             f"--- Correlating all events for the selected correlation file and with streams provided ---"
@@ -154,7 +154,7 @@ class Correlator:
 
         # write streams
         logger.debug("Writing stream metadata")
-        self.correlation_file.metadata.write_events(list(stream_dict.keys()))
+        self.correlation_file.metadata.events = list(stream_dict.keys())
 
         # get event data
         events = self.correlation_file.metadata.events
@@ -271,7 +271,7 @@ class Correlator:
                     A, primary_trace_dict = extract_traces(
                         stream_dict,
                         primary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,
@@ -364,7 +364,7 @@ class Correlator:
                     A, primary_trace_dict = extract_traces(
                         stream_dict,
                         primary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,
@@ -385,7 +385,7 @@ class Correlator:
                     B, secondary_trace_dict = extract_traces(
                         stream_dict,
                         secondary_event_ids,
-                        self.correlation_file.metadata.catalog,
+                        self.correlation_file.metadata["catalog"],
                         station,
                         channel,
                         phase_hint,

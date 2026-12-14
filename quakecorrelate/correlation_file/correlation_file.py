@@ -315,7 +315,7 @@ class CorrelationFile:
             for event_index in event_indices_slice:
                 event_id = self.metadata.events[str(event_index)]
 
-                event_info = self.metadata.catalog[event_id]
+                event_info = self.metadata["catalog"][event_id]
 
                 for pick in event_info["picks"]:
                     if (
@@ -352,7 +352,7 @@ class CorrelationFile:
             for event_index in primary_event_indices:
                 event_id = self.metadata.events[str(event_index)]
 
-                event_info = self.metadata.catalog[event_id]
+                event_info = self.metadata["catalog"][event_id]
 
                 for pick in event_info["picks"]:
                     if (
@@ -375,7 +375,7 @@ class CorrelationFile:
             for event_index in secondary_event_indices:
                 event_id = self.metadata.events[str(event_index)]
 
-                event_info = self.metadata.catalog[event_id]
+                event_info = self.metadata["catalog"][event_id]
 
                 for pick in event_info["picks"]:
                     if (
@@ -802,7 +802,7 @@ class CorrelationFile:
         # retrieve metadata from file
         events = self.metadata.events
 
-        catalog = self.metadata.catalog
+        catalog = self.metadata["catalog"]                   
 
         event_indices = [int(index) for index in events.keys()]
 

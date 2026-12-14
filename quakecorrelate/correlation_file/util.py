@@ -133,11 +133,17 @@ class IDmapper:
         return f"ID mapper instance with {len(self.dict)} key-value pairs"
 
     def __str__(self):
-        return f"{self.dict}"
+        if self.dict:
+            return f"ID mapper instances\n:{self.dict}"
+        else:
+            return "Empty ID mapper instance"
 
     def __iter__(self):
         for station_name in self.dict.keys():
             yield station_name
+    
+    def __len__(self):
+        return len(self.dict)
 
     @property
     def inverted(self) -> Dict:

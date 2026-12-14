@@ -70,24 +70,6 @@ class CorrelationFileMetadata:
         if not "catalog" in self.attrs:
             self.catalog = Catalog()
 
-        if not "stations" in self.attrs:
-            #     self.stations: Dict | None = self.attrs["stations"]
-            #     """Dictionary of stations as stored in the metadata and used for processing and exporting, keyed by station index."""
-            # else:
-            self.stations = []
-
-        if "channels" in self.attrs:
-            self.channels: Dict | None = self.attrs["channels"]
-            """Dictionary of stations as stored in the metadata and used for processing and exporting, keyed by station index."""
-        else:
-            self.channels: Dict | None = None
-
-        if "events" in self.attrs:
-            self.events: Dict | None = self.attrs["events"]
-            """Dictionary of event IDs as stored in the metadata and used for processing and exporting, keyed by index in the, e.g, correlation and lag matrices."""
-        else:
-            self.events: Dict | None = None
-
         if "id_mapping" in self.attrs:
             self.id_mapping: Dict | None = self.attrs["id_mapping"]
             """Mapping of event IDs to an index-based (starting at 1), sorted by origin times. Will be :code:`None` unless an index-based mapping was requested for an export to a dt.cc file."""
@@ -121,50 +103,57 @@ class CorrelationFileMetadata:
 
         for event_dict in keyed_catalog_dict.values():
             event = Event()
-
-            # EventID
-            event.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
-
+            
+            event.from_metadata(event_dict)
+            
             # Add event_index if events present
             if event_dict["resource_id"]["id"] in list(self.events.values()):
                 id_mapper = {val: key for key, val in self.events.items()}
                 event.event_index = id_mapper[event_dict["resource_id"]["id"]]
 
-            # Origin
-            origin = Origin()
-            origin.longitude = event_dict["origin"]["longitude"]
-            origin.latitude = event_dict["origin"]["latitude"]
-            origin.depth = event_dict["origin"]["depth"]
-            origin.time = UTCDateTime(event_dict["origin"]["time"])
+            # # EventID
+            # event.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
 
-            event.origins.append(origin)
+            # # Add event_index if events present
+            # if event_dict["resource_id"]["id"] in list(self.events.values()):
+            #     id_mapper = {val: key for key, val in self.events.items()}
+            #     event.event_index = id_mapper[event_dict["resource_id"]["id"]]
 
-            event.preferred_origin_id = origin.resource_id.id
+            # # Origin
+            # origin = Origin()
+            # origin.longitude = event_dict["origin"]["longitude"]
+            # origin.latitude = event_dict["origin"]["latitude"]
+            # origin.depth = event_dict["origin"]["depth"]
+            # origin.time = UTCDateTime(event_dict["origin"]["time"])
 
-            # Magnitude
-            magnitude = Magnitude()
-            magnitude.mag = event_dict["mag"]
+            # event.origins.append(origin)
 
-            event.magnitudes.append(magnitude)
+            # event.preferred_origin_id = origin.resource_id.id
 
-            event.preferred_magnitude_id = magnitude.resource_id.id
+            # # Magnitude
+            # magnitude = Magnitude()
+            # magnitude.mag = event_dict["mag"]
 
+            # event.magnitudes.append(magnitude)
+
+            # event.preferred_magnitude_id = magnitude.resource_id.id
+
+            # # Picks
+            # for pick_dict in event_dict["picks"]:
+            #     pick = Pick()
+
+            #     pick.time = UTCDateTime(pick_dict["time"])
+
+            #     pick.phase_hint = pick_dict["phase_hint"]
+
+            #     pick.waveform_id = WaveformStreamID(
+            #         station_code=pick_dict["station_name"],
+            #         channel_code=pick_dict["channel_name"],
+            #     )
+
+            #     event.picks.append(pick)
+                
             catalog.append(event)
-
-            # Picks
-            for pick_dict in event_dict["picks"]:
-                pick = Pick()
-
-                pick.time = UTCDateTime(pick_dict["time"])
-
-                pick.phase_hint = pick_dict["phase_hint"]
-
-                pick.waveform_id = WaveformStreamID(
-                    station_code=pick_dict["station_name"],
-                    channel_code=pick_dict["channel_name"],
-                )
-
-                event.picks.append(pick)
 
         return catalog
 
@@ -239,6 +228,13 @@ class CorrelationFileMetadata:
     def catalog(self):
         """Empties the catalog and completely resets"""
         self.catalog = Catalog()
+        
+    @property
+    def indexed_catalog(self):
+        if self.events:
+            return IndexedCatalog(self["catalog"], self.events)
+        else:
+            return IndexedCatalog(self["catalog"])
 
     ### Stations
     @property
@@ -254,7 +250,10 @@ class CorrelationFileMetadata:
         Arguments:
             stations (List | IDmapper):  List of station IDs (e.g. :code:`STA`, :code:`STAT`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the station IDs that are to be correlated for.
         """
-        return IDmapper(self.attrs["stations"])
+        if "stations" in self.attrs:
+            return IDmapper(self.attrs["stations"])
+        else:
+            return IDmapper({})
 
     @stations.setter
     def stations(self, stations: List[str] | IDmapper):
@@ -265,7 +264,7 @@ class CorrelationFileMetadata:
         stations.sort()
 
         # insert stations into attributes
-        if not self.attrs["stations"]:  # if not old values exist just insert
+        if not self.stations:  # if not old values exist just insert
             keyed_station_dict = ensure_unique_values(
                 {str(index): str(station) for index, station in enumerate(stations)}
             )
@@ -306,7 +305,10 @@ class CorrelationFileMetadata:
         Arguments:
             stations: List of channel IDs (e.g. :code:`HHZ`, :code:`EHN`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the channel IDs that are to be correlated for.
         """
-        return IDmapper(self.attrs["stations"])
+        if "channels" in self.attrs:
+            return IDmapper(self.attrs["channels"])
+        else:
+            return IDmapper({})
 
     @channels.setter
     def channels(self, channels: List[str]):
@@ -358,7 +360,10 @@ class CorrelationFileMetadata:
         Arguments:
             events: List of events IDs (e.g. :code:`20170415_test_event`) that are to be written to the metadata, or an existing ID mapper instance. Must include all the event IDs that are to be correlated for.
         """
-        return IDmapper(self.attrs["events"])
+        if "events" in self.attrs:
+            return IDmapper(self.attrs["events"])
+        else:
+            return IDmapper({})
 
     @events.setter
     def events(self, events: List[str]):
@@ -410,3 +415,103 @@ class Event(ObspyEvent):
             self.defaults = self.defaults | {"event_index": None}
 
         self.event_index = event_index
+    
+    def from_metadata(self, event_dict):
+        # EventID
+        self.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
+
+        # Origin
+        origin = Origin()
+        origin.longitude = event_dict["origin"]["longitude"]
+        origin.latitude = event_dict["origin"]["latitude"]
+        origin.depth = event_dict["origin"]["depth"]
+        origin.time = UTCDateTime(event_dict["origin"]["time"])
+
+        self.origins.append(origin)
+
+        self.preferred_origin_id = origin.resource_id.id
+
+        # Magnitude
+        magnitude = Magnitude()
+        magnitude.mag = event_dict["mag"]
+
+        self.magnitudes.append(magnitude)
+
+        self.preferred_magnitude_id = magnitude.resource_id.id
+
+        # Picks
+        for pick_dict in event_dict["picks"]:
+            pick = Pick()
+
+            pick.time = UTCDateTime(pick_dict["time"])
+
+            pick.phase_hint = pick_dict["phase_hint"]
+
+            pick.waveform_id = WaveformStreamID(
+                station_code=pick_dict["station_name"],
+                channel_code=pick_dict["channel_name"],
+            )
+
+            self.picks.append(pick)
+            
+        return self
+            
+class IndexedCatalog():
+    """Obspy Catalog-like object that is a catalog of Events which is indexed by event ID. 
+    
+    This enables rapid indexing without having to loop through the entire catalogue list"""
+    
+    def __init__(self, metadata_dict, event_id_mapper: IDmapper | None = None):
+        self.dict = {}
+        
+        for event_id, event_dict in metadata_dict.items():
+            self.dict[event_id] = Event().from_metadata(event_dict)  
+            
+        self.event_id_mapper = event_id_mapper
+        
+    def __getitem__(self, index):
+        if isinstance(index, int) and self.event_id_mapper:
+            return self.dict[self.event_id_mapper[index]]
+        else:
+            return self.dict[index]
+        
+    def __iter__(self):
+        for event in self.dict.values():
+            yield event
+    
+    def __str__(self, print_all=False):
+        """
+        Returns short summary string of the current catalog.
+
+        It will contain the number of Events in the Catalog and the return
+        value of each Event's :meth:`~obspy.core.event.event.Event.__str__`
+        method.
+
+        :type print_all: bool, optional
+        :param print_all: If True, all events will be printed, otherwise a
+            maximum of ten event will be printed.
+            Defaults to False.
+        """
+        out = str(len(self.dict)) + ' Event(s) in IndexedCatalog:\n'
+        if len(self.dict) <= 10 or print_all is True:
+            out += "\n".join([ev.short_str() for ev in self.dict.values()])
+        else:
+            out += "\n".join([ev.short_str() for ev in list(self.dict.values())[:2]])
+            out += "\n...\n"
+            out += "\n".join([ev.short_str() for ev in list(self.dict.values())[-2:]])
+            out += "\nTo see all events call " + \
+                   "'print(IndexedCatalogObject.__str__(print_all=True))'"
+        return out     
+    
+    def values(self):
+        """Exposes the internal Dict's :code:`values()` method."""
+        return self.dict.values()
+
+    def items(self):
+        """Exposes the internal Dict's :code:`items()` method."""
+        return self.dict.items()
+
+    def keys(self):
+        """Exposes the internal Dict's :code:`keys()` method."""
+        return self.dict.keys()
+
