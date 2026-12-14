@@ -238,10 +238,6 @@ class Correlator:
 
                 logger.info("        Extracting traces...")
 
-                # get traces and event_indices and associated picks
-                primary_traces_sliced = []
-                primary_event_indices_sliced = []
-
                 # determine phase type to use for extracting picks
                 if channel.endswith(self.correlation_file.vertical_channels_postfix):
                     logger.debug("Vertical channel detected!")
