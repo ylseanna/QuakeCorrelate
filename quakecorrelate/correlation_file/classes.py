@@ -103,9 +103,9 @@ class CorrelationFileMetadata:
 
         for event_dict in keyed_catalog_dict.values():
             event = Event()
-            
+
             event.from_metadata(event_dict)
-            
+
             # Add event_index if events present
             if event_dict["resource_id"]["id"] in list(self.events.values()):
                 id_mapper = {val: key for key, val in self.events.items()}
@@ -152,7 +152,7 @@ class CorrelationFileMetadata:
             #     )
 
             #     event.picks.append(pick)
-                
+
             catalog.append(event)
 
         return catalog
@@ -228,7 +228,7 @@ class CorrelationFileMetadata:
     def catalog(self):
         """Empties the catalog and completely resets"""
         self.catalog = Catalog()
-        
+
     @property
     def indexed_catalog(self):
         if self.events:
@@ -415,7 +415,7 @@ class Event(ObspyEvent):
             self.defaults = self.defaults | {"event_index": None}
 
         self.event_index = event_index
-    
+
     def from_metadata(self, event_dict):
         # EventID
         self.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
@@ -453,32 +453,34 @@ class Event(ObspyEvent):
             )
 
             self.picks.append(pick)
-            
+
         return self
-            
-class IndexedCatalog():
-    """Obspy Catalog-like object that is a catalog of Events which is indexed by event ID. 
-    
-    This enables rapid indexing without having to loop through the entire catalogue list"""
-    
+
+
+class IndexedCatalog:
+    """Obspy Catalog-like object that is a catalog of Events which is indexed by event ID.
+
+    This enables rapid indexing without having to loop through the entire catalogue list
+    """
+
     def __init__(self, metadata_dict, event_id_mapper: IDmapper | None = None):
         self.dict = {}
-        
+
         for event_id, event_dict in metadata_dict.items():
-            self.dict[event_id] = Event().from_metadata(event_dict)  
-            
+            self.dict[event_id] = Event().from_metadata(event_dict)
+
         self.event_id_mapper = event_id_mapper
-        
+
     def __getitem__(self, index):
         if isinstance(index, int) and self.event_id_mapper:
             return self.dict[self.event_id_mapper[index]]
         else:
             return self.dict[index]
-        
+
     def __iter__(self):
         for event in self.dict.values():
             yield event
-    
+
     def __str__(self, print_all=False):
         """
         Returns short summary string of the current catalog.
@@ -492,17 +494,19 @@ class IndexedCatalog():
             maximum of ten event will be printed.
             Defaults to False.
         """
-        out = str(len(self.dict)) + ' Event(s) in IndexedCatalog:\n'
+        out = str(len(self.dict)) + " Event(s) in IndexedCatalog:\n"
         if len(self.dict) <= 10 or print_all is True:
             out += "\n".join([ev.short_str() for ev in self.dict.values()])
         else:
             out += "\n".join([ev.short_str() for ev in list(self.dict.values())[:2]])
             out += "\n...\n"
             out += "\n".join([ev.short_str() for ev in list(self.dict.values())[-2:]])
-            out += "\nTo see all events call " + \
-                   "'print(IndexedCatalogObject.__str__(print_all=True))'"
-        return out     
-    
+            out += (
+                "\nTo see all events call "
+                + "'print(IndexedCatalogObject.__str__(print_all=True))'"
+            )
+        return out
+
     def values(self):
         """Exposes the internal Dict's :code:`values()` method."""
         return self.dict.values()
@@ -514,4 +518,3 @@ class IndexedCatalog():
     def keys(self):
         """Exposes the internal Dict's :code:`keys()` method."""
         return self.dict.keys()
-
