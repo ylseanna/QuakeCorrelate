@@ -112,48 +112,6 @@ class CorrelationFileMetadata:
                 id_mapper = {val: key for key, val in self.events.items()}
                 event.event_index = id_mapper[event_dict["resource_id"]["id"]]
 
-            # # EventID
-            # event.resource_id = ResourceIdentifier(event_dict["resource_id"]["id"])
-
-            # # Add event_index if events present
-            # if event_dict["resource_id"]["id"] in list(self.events.values()):
-            #     id_mapper = {val: key for key, val in self.events.items()}
-            #     event.event_index = id_mapper[event_dict["resource_id"]["id"]]
-
-            # # Origin
-            # origin = Origin()
-            # origin.longitude = event_dict["origin"]["longitude"]
-            # origin.latitude = event_dict["origin"]["latitude"]
-            # origin.depth = event_dict["origin"]["depth"]
-            # origin.time = UTCDateTime(event_dict["origin"]["time"])
-
-            # event.origins.append(origin)
-
-            # event.preferred_origin_id = origin.resource_id.id
-
-            # # Magnitude
-            # magnitude = Magnitude()
-            # magnitude.mag = event_dict["mag"]
-
-            # event.magnitudes.append(magnitude)
-
-            # event.preferred_magnitude_id = magnitude.resource_id.id
-
-            # # Picks
-            # for pick_dict in event_dict["picks"]:
-            #     pick = Pick()
-
-            #     pick.time = UTCDateTime(pick_dict["time"])
-
-            #     pick.phase_hint = pick_dict["phase_hint"]
-
-            #     pick.waveform_id = WaveformStreamID(
-            #         station_code=pick_dict["station_name"],
-            #         channel_code=pick_dict["channel_name"],
-            #     )
-
-            #     event.picks.append(pick)
-
             catalog.append(event)
 
         return catalog
@@ -230,7 +188,7 @@ class CorrelationFileMetadata:
         """Empties the catalog and completely resets"""
         self.catalog = Catalog()
 
-    @property
+    @cached_property
     def indexed_catalog(self):
         if self.events:
             return IndexedCatalog(self["catalog"], self.events)

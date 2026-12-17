@@ -141,14 +141,17 @@ class IDmapper:
     def __iter__(self):
         for station_name in self.dict.keys():
             yield station_name
-    
+
     def __len__(self):
         return len(self.dict)
 
     @property
     def inverted(self) -> Dict:
         """A safely inverted version of the internal Dict. Hence with value-key mapping, and hence typically maps the Station, Channel and Event IDs to the 'integer' indices."""
-        return {str(val): str(key) for key, val in self.dict.items()}
+        return {
+            str(val): check_if_can_be_int_or_float(key)
+            for key, val in self.dict.items()
+        }
 
     def get(self, key):
         """Exposes the internal Dict's :code:`get()` method."""
@@ -168,3 +171,12 @@ class IDmapper:
     def keys(self):
         """Exposes the internal Dict's :code:`keys()` method."""
         return self.dict.keys()
+
+
+def check_if_can_be_int_or_float(s):
+    try:
+        f = float(s)
+        i = int(f)
+        return i if i == f else f
+    except ValueError:
+        return str(s)
